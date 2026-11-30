@@ -197,6 +197,26 @@ $(call Device/Legacy/rk3576,$(1))
   DEVICE_PACKAGES += kmod-r8169 kmod-hwmon-pwmfan kmod-thermal kmod-rtw88-8822cs
 endef
 
+define Device/ariaboard_photonicat2
+$(call Device/Legacy/rk3576,$(1))
+  DEVICE_VENDOR := Ariaboard
+  DEVICE_MODEL := Photonicat 2
+  # The board dts lives in the kernel tree (target/linux/rockchip/files),
+  # not in this target's own dts directory
+  DEVICE_DTS_DIR :=
+  DEVICE_DTS := rockchip/rk3576-photonicat2
+  # Rockchip vendor u-boot (uboot-rk35xx), see pine64-img-rk35xx
+  UBOOT_DEVICE_NAME := photonicat2-rk3576
+  BOOT_SCRIPT := rk3576-photonicat2
+  IMAGE/sysupgrade.img.gz = boot-common-legacy-dtb | boot-script-legacy $$(BOOT_SCRIPT) | pine64-img-rk35xx | gzip | append-metadata
+  # aic8800u: onboard USB WLAN card (2.4 GHz); ath11k: the WLAN card in the
+  # M.2 E-key slot (QCA6390 / WCN6855 class), which many units ship with
+  DEVICE_PACKAGES += kmod-nvme u-boot-photonicat2-rk3576 kmod-aic8800u \
+	kmod-ath11k-pci ath11k-firmware-qca6390 ath11k-firmware-wcn6855 ath11k-firmware-qcn9074 \
+	luci-app-passwall
+endef
+TARGET_DEVICES += ariaboard_photonicat2
+
 
 # RK3588
 

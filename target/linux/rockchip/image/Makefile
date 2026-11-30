@@ -46,7 +46,33 @@ define Build/pine64-img
 	dd if="$(STAGING_DIR_IMAGE)"/$(UBOOT_DEVICE_NAME)-u-boot-rockchip.bin of="$@" seek=64 conv=notrunc
 endef
 
+define Build/pine64-img-rk35xx
+	# Same partition layout as pine64-img, but with the Rockchip vendor
+	# U-Boot from uboot-rk35xx: idbloader (DDR blob + SPL) at sector 0x40
+	# and the FIT u-boot.itb at sector 0x4000
+	SIGNATURE="$(IMG_PART_SIGNATURE)" \
+	PARTOFFSET=16M \
+	$(SCRIPT_DIR)/gen_image_generic.sh \
+		$@ \
+		$(CONFIG_TARGET_KERNEL_PARTSIZE) $@.boot \
+		$(CONFIG_TARGET_ROOTFS_PARTSIZE) $(IMAGE_ROOTFS) \
+		1024
+
+	dd if="$(STAGING_DIR_IMAGE)"/$(UBOOT_DEVICE_NAME)-idbloader.img of="$@" seek=64 conv=notrunc
+	dd if="$(STAGING_DIR_IMAGE)"/$(UBOOT_DEVICE_NAME)-u-boot.itb of="$@" seek=16384 conv=notrunc
+endef
+
 ### Legacy Image scripts ###
+define Build/boot-common-legacy-dtb
+	# Like boot-common-legacy, but rockchip.dtb is a regular file instead of
+	# a symlink to rockchip0.dtb
+	rm -fR $@.boot
+	mkdir -p $@.boot
+
+	$(CP) $(KDIR)/image-$(firstword $(notdir $(DEVICE_DTS))).dtb $@.boot/rockchip.dtb
+	$(CP) $(IMAGE_KERNEL) $@.boot/kernel.img
+endef
+
 define Build/boot-common-legacy
 	# This creates a new folder copies the dtbs (as rockchip*.dtb) 
 	# and the kernel image (as kernel.img)

@@ -1,0 +1,109 @@
+#!/bin/sh
+# Stock-style wireless defaults for the Photonicat 2.
+#
+# iStoreOS enables a newly detected radio only when board.json carries
+# wlan.defaults (country + ssid); its own boards get those from U-Boot
+# environment variables set at the factory. This board runs the stock vendor
+# U-Boot, which has no such variables, so every radio came up as a disabled
+# "OpenWrt" network instead.
+#
+# board.json is written in preinit, before the WLAN drivers are loaded, so it
+# cannot carry a MAC-derived name. Instead this runs from the ieee80211 hotplug
+# hook once a radio is there, after the generic detect script (10-wifi-detect)
+# has created its sections: set the region, enable the radio and, for as long
+# as an interface still carries the untouched default name, apply the stock AP
+# name and key. A network the user has renamed is therefore never touched.
+#
+# Stock behaviour being mirrored: region US, WPA2 with the key "photonicat",
+# AP name photonicat2-<suffix> (2.4 GHz) / photonicat2-<suffix>-5g (5 GHz),
+# suffix = last 8 digits of the WLAN MAC, else of the eMMC serial.
+
+[ "$ACTION" = add ] || exit 0
+[ "$(board_name)" = "ariaboard,photonicat2" ] || exit 0
+[ -f /etc/config/wireless ] || exit 0
+
+# iStoreOS' detect script stores a radio's path as phy_path() computes it
+# (wifi-detect.uc): the device link with "/sys/devices/" and, for devices
+# behind a platform PCIe controller, the leading "platform/" removed. Compute
+# it the same way so it matches what the detect script wrote.
+PHY="${DEVPATH##*/}"
+relpath="$(readlink -f "/sys/class/ieee80211/${PHY}/device")"
+relpath="${relpath#/sys/devices/}"
+case "$relpath" in
+platform/*/pci*) relpath="${relpath#platform/}" ;;
+esac
+
+MAC="$(cat "/sys/class/ieee80211/${PHY}/macaddress" 2>/dev/null | tr -d :)"
+
+# The generated sections are named radioN / default_radioN; find the one of
+# this phy and work with its real name.
+radio=""
+i=0
+while uci -q get "wireless.@wifi-device[$i]" >/dev/null; do
+	p="$(uci -q get "wireless.@wifi-device[$i].path")"
+	case "$p" in
+	"$relpath"|"$relpath+"*)
+		radio="$(uci show wireless | sed -n "s/^wireless\.\([^.]*\)\.path=.*$/\1/p" | sed -n "$((i + 1))p")"
+		;;
+	esac
+	i=$((i + 1))
+done
+[ -n "$radio" ] || exit 0
+
+# Stock settings per radio (pcat-wifi-config-reset for the onboard card,
+# 20-pcie-wifi-init for the M.2 card): both cards are APs in region US. The
+# onboard USB card serves 2.4 GHz (channel 10, HT20), the card in the M.2
+# E-key slot serves 5 GHz (channel 36, HE80). The radio's band as detected is
+# what tells them apart: only an M.2 card does 5 GHz.
+case "$relpath" in
+soc/22000000.pcie/*) band="5g" ;;
+*) band="2g" ;;
+esac
+uci -q set "wireless.${radio}.country=US"
+uci -q set "wireless.${radio}.disabled=0"
+if [ "$band" = "5g" ]; then
+	uci -q set "wireless.${radio}.band=5g"
+	uci -q set "wireless.${radio}.channel=36"
+	uci -q set "wireless.${radio}.htmode=HE80"
+	ext="-5g"
+else
+	uci -q set "wireless.${radio}.band=2g"
+	uci -q set "wireless.${radio}.channel=10"
+	uci -q set "wireless.${radio}.htmode=HT20"
+	ext=""
+fi
+
+# Both AP names carry the same suffix: the last 8 digits of the onboard USB
+# card's MAC. That card may register after the M.2 one, so read the MAC from
+# the USB device itself rather than from a phy; fall back to the eMMC serial.
+suffix=""
+for d in /sys/bus/usb/devices/*; do
+	case "$(cat "$d/idVendor" 2>/dev/null):$(cat "$d/idProduct" 2>/dev/null)" in
+	a69c:8d81|0e8d:7961)
+		suffix="$(cat "$d/ieee80211/"*/macaddress 2>/dev/null | tail -n 1 | tr -d :)"
+		[ -n "$suffix" ] && break
+		;;
+	esac
+done
+[ -z "$suffix" ] && suffix="$(cat /sys/bus/mmc/devices/mmc0:0001/serial 2>/dev/null | tr 'A-F' 'a-f' | cut -c 3-10)"
+[ -n "$suffix" ] || suffix="${MAC}"
+
+# Only touch an interface that still carries the untouched default name, so a
+# network the user has set up is never renamed.
+for iface in $(uci show wireless | sed -n "s/^wireless\.\([^.]*\)\.device='${radio}'$/\1/p"); do
+	case "$(uci -q get "wireless.${iface}.ssid")" in
+	OpenWrt|iStoreOS|"")
+		uci -q set "wireless.${iface}.ssid=photonicat2-${suffix}${ext}"
+		uci -q set "wireless.${iface}.encryption=psk2"
+		uci -q set "wireless.${iface}.key=photonicat"
+		uci -q set "wireless.${iface}.mode=ap"
+		uci -q set "wireless.${iface}.disabled=0"
+		uci -q set "wireless.${iface}.network=lan"
+		uci -q set "wireless.${iface}.wps_pushbutton=0"
+		uci -q set "wireless.${iface}.disassoc_low_ack=0"
+		;;
+	esac
+done
+uci -q commit wireless
+
+exit 0

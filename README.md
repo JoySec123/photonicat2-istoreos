@@ -3,6 +3,29 @@ iStoreOS 是入门级的路由系统，也是入门级的 NAS 系统，
 
 更多信息请参阅 https://github.com/istoreos
 
+## Photonicat 2 社区移植
+
+本仓库的 `photonicat2` 分支包含光影猫二代（`ariaboard,photonicat2`，RK3576）的社区适配：启动组件、板级设备树、双千兆网口、AIC8800/ath11k 无线、蜂窝网络、小屏、MCU 管理、pcat-manager-web 和 PassWall 等。
+
+这是一个社区测试版本，不是光影猫或 iStoreOS 官方发布。HDMI 音频和模块语音通话所需的 SAI 驱动尚未移植；不同 M.2 网卡、NVMe、FM350、MT5700M-CN 等硬件组合需要分别验证。
+
+参考构建配置位于 `config/photonicat2.buildinfo`。在 Linux 构建环境中可按以下步骤开始：
+
+```bash
+./scripts/feeds update -a
+./scripts/feeds install -a
+cp config/photonicat2.buildinfo .config
+make defconfig
+make -j$(nproc)
+```
+
+刷写会改变分区布局。写入 eMMC 前必须备份原第 3 分区和 boot1 中的 OEM 序列号及签名，不要使用 RKDevTool 的“擦除 Flash”。建议先用 SD 卡测试。
+
+相关项目：
+- [pcat-manager-web](https://github.com/JoySec123/pcat-manager-web)
+- [photonicat2_mini_display](https://github.com/JoySec123/photonicat2_mini_display)
+- [screen-design](https://github.com/JoySec123/screen-design)
+
 
 以下是 OpenWRT 原始的 README
 --------

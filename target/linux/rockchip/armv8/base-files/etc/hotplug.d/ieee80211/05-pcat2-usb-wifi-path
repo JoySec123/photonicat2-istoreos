@@ -1,0 +1,68 @@
+#!/bin/sh
+# The onboard USB WLAN card hangs off a hub whose reset line the
+# pcat-usb-watchdog driver pulses. The xHCI controller is probed again
+# afterwards under a new "xhci-hcd.N.auto" name, so the path stored for the
+# radio in /etc/config/wireless goes stale, and the generic wifi detect hook
+# would add a new default radio for the new path instead. Point the stored
+# radio at the current location first. Runs before 10-wifi-detect.
+
+[ "$ACTION" = add ] || exit 0
+[ "$(board_name)" = "ariaboard,photonicat2" ] || exit 0
+
+PREFIX="platform/soc/23000000.usb/xhci-hcd"
+case "$DEVPATH" in
+"$PREFIX".*) ;;
+*) exit 0 ;;
+esac
+
+# only act on the onboard WLAN cards (AIC8800D80 / MT7961), not on a dongle
+# plugged into one of the hub's ports
+PHY="${DEVPATH##*/}"
+dev="$(readlink -f "/sys/class/ieee80211/$PHY/device")"
+onboard=""
+n=0
+while [ -n "$dev" ] && [ "$dev" != "/sys" ] && [ "$n" -lt 4 ]; do
+	case "$(cat "$dev/idVendor" 2>/dev/null):$(cat "$dev/idProduct" 2>/dev/null)" in
+	a69c:8d81|0e8d:7961)
+		onboard=1
+		break
+		;;
+	esac
+	dev="$(dirname "$dev")"
+	n=$((n + 1))
+done
+[ -n "$onboard" ] || exit 0
+
+# "xhci-hcd.N.auto" as probed this time
+cur="${dev#*/$PREFIX.}"
+cur="${cur%%/*}"
+
+changed=0
+i=0
+while [ -n "$(uci -q show "wireless.@wifi-device[$i]")" ]; do
+	path="$(uci -q get "wireless.@wifi-device[$i].path")"
+	case "$path" in
+	"$PREFIX".*)
+		if [ ! -d "/sys/devices/$path" ]; then
+			rest="${path#"$PREFIX."}"
+			rest="${rest#*/}"
+			uci set "wireless.@wifi-device[$i].path=$PREFIX.$cur/$rest"
+			changed=1
+		fi
+		;;
+	esac
+	i=$((i + 1))
+done
+[ "$changed" = 1 ] && uci commit wireless
+
+# The card's firmware may not be ready when its phy registers; netifd can then
+# consider the radio up while it carries no interface at all, and nothing
+# retries. Kick the wireless setup once more if that happened.
+(
+	sleep 25
+	[ -d "/sys/class/ieee80211/$PHY" ] || exit 0
+	ls /sys/class/net 2>/dev/null | grep -q "^$PHY-" && exit 0
+	wifi
+) &
+
+exit 0

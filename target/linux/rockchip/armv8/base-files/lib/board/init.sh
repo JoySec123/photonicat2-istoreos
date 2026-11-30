@@ -282,6 +282,11 @@ board_set_iface_smp_affinity() {
 			set_iface_cpumask 1 "eth1" "eth1-16"
 		fi
 		;;
+	ariaboard,photonicat2)
+		# dual gmac: eth0=WAN, eth1=LAN on little cores, keep big cores free
+		set_iface_cpumask 2 "eth0"
+		set_iface_cpumask 4 "eth1"
+		;;
 	friendlyarm,nanopi-r76s)
 		# rk3576 pcie interrupts does not support smp_affinity, ignore error
 		if ethtool -i eth0 | grep -Fq 'driver: r8169'; then

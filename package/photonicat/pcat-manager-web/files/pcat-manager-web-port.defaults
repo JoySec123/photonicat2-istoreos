@@ -1,0 +1,32 @@
+#!/bin/sh
+# The stock Photonicat firmware serves its own management UI (pcat-manager-web)
+# on port 80 and moves LuCI to 8080 / 8443. Do the same here: give
+# pcat-manager-web the plain http port and move iStoreOS' uhttpd aside.
+#
+# Runs once from /etc/init.d/boot (S10), i.e. before S13pcat-manager-web starts,
+# so the app already finds its port free.
+
+NEW_MAIN=8080
+NEW_TLS=8443
+
+move_port() { # $1 uhttpd option, $2 old port, $3 new port
+	local opt="$1" old="$2" new="$3" l changed=0 new_listen=""
+	for l in $(uci -q get "uhttpd.main.$opt"); do
+		case "$l" in
+		*":$old") l="${l%:$old}:$new"; changed=1 ;;
+		esac
+		new_listen="$new_listen $l"
+	done
+	[ "$changed" = 1 ] || return 0
+	uci -q delete "uhttpd.main.$opt"
+	for l in $new_listen; do uci -q add_list "uhttpd.main.$opt=$l"; done
+}
+
+move_port listen_http 80 "$NEW_MAIN"
+move_port listen_https 443 "$NEW_TLS"
+uci -q commit uhttpd
+
+# the redirect uhttpd sends to the LuCI login also knows about the old port
+uci -q get uhttpd.main.redirect_https >/dev/null 2>&1 || true
+
+exit 0

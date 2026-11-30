@@ -1,0 +1,5 @@
+#!/bin/sh
+
+/etc/init.d/pcat2-wwan-autoconnect enable
+
+exit 0

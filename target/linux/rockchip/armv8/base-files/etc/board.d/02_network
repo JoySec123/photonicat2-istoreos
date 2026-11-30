@@ -7,6 +7,11 @@ rockchip_setup_interfaces()
 	local board="$1"
 
 	case "$board" in
+	ariaboard,photonicat2)
+		ucidef_set_interfaces_lan_wan 'eth1' 'eth0'
+		ucidef_set_interface "wwan" device "0" protocol "modemmanager" \
+			iptype "ipv4v6" metric "30" auto "1" force_connection "1" allow_roaming "1"
+		;;
 	armsom,sige7|\
 	cyber,cyber3588-aib|\
 	easepi,ars4|\

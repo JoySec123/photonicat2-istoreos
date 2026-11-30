@@ -265,6 +265,9 @@ ifneq ($(CONFIG_USE_APK),)
 	mkdir -p $(1)/etc/apk/repositories.d
 	$(call FeedSourcesAppendAPK,$(1)/etc/apk/repositories.d/distfeeds.list)
 	$(VERSION_SED_SCRIPT) $(1)/etc/apk/repositories.d/distfeeds.list
+	# Photonicat 2 release images use the upstream kmods feed explicitly.
+	$(if $(CONFIG_TARGET_rockchip_armv8_DEVICE_ariaboard_photonicat2), \
+		$(SED) 's#$(LINUX_VERMAGIC)#5eacf764ba9415e5d7ff4aecb2e45c4d#g' $(1)/etc/apk/repositories.d/distfeeds.list)
 
 	rm -f $(1)/etc/uci-defaults/13_fix-group-user
 	rm -f $(1)/sbin/pkg_check

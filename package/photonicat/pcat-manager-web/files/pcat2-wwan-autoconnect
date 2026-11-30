@@ -1,0 +1,16 @@
+#!/bin/sh
+
+[ "$(uci -q get network.wwan.auto)" = "1" ] || exit 0
+[ "$(uci -q get network.wwan.disabled)" != "1" ] || exit 0
+
+n=0
+while [ "$n" -lt 120 ]; do
+	if mmcli -m 0 -J >/dev/null 2>&1; then
+		ubus call network.interface.wwan status 2>/dev/null | grep -q '"up": true' || ifup wwan
+		exit 0
+	fi
+	n=$((n + 1))
+	sleep 1
+done
+
+exit 0
